@@ -1,6 +1,8 @@
 class ProblemsController < ApplicationController
   def index
     @facets = Problem::Facets.new params[:facets]
+    # Au-delà de FacetedSearch::Facets.max_selected_values, la requête ne vient pas des liens de la page
+    head :bad_request and return if @facets.too_many_selected_values?
     @problems = @facets.results.ordered.page params[:page]
     breadcrumb
     add_breadcrumb 'Publicités signalées', problems_path

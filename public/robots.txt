@@ -1,1 +1,5 @@
 # See https://www.robotstxt.org/robotstxt.html for documentation on how to use the robots.txt file
+
+# Combinaisons de filtres des publicités signalées : espace d'URL quasi infini et requêtes coûteuses
+User-agent: *
+Disallow: /*facets
