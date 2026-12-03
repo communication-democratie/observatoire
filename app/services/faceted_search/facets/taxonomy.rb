@@ -14,15 +14,16 @@ module FacetedSearch
       taxonomy.to_s
     end
 
-    # Only show categories that have matching results with the current params,
-    # plus the currently selected ones (mirrors DefaultList#values).
+    # Catégories ayant des résultats avec les autres filtres, plus les catégories sélectionnées
+    # (comme DefaultList#values). Semi-jointure, sans DISTINCT, chargée une seule fois.
     def values
       @values ||= begin
-        results = (params_array.blank? ? facets.results : facets.results_except(param_name)).reorder(nil)
-        base = taxonomy.categories.ordered.joins(:problems)
-        base.where(problems: { id: results })
-            .or(base.where(slug: params_array))
-            .distinct
+        results = params_array.blank? ? facets.results : facets.results_except(param_name)
+        with_results = Category.joins(:problems)
+                               .where(problems: { id: results.unscope(:order, :select).select(:id) })
+                               .select(:id)
+        categories = taxonomy.categories.ordered
+        categories.where(id: with_results).or(categories.where(slug: params_array)).load
       end
     end
 
@@ -30,13 +31,17 @@ module FacetedSearch
       :slug
     end
 
+    # Semi-jointure (WHERE problems.id IN (sous-requête)) plutôt qu'une jointure :
+    # les lignes ne sont pas multipliées, et plusieurs taxonomies se combinent (ET entre taxonomies,
+    # OU entre les catégories d'une taxonomie). Avec une jointure, deux taxonomies portaient
+    # sur la même ligne de categories et ne renvoyaient jamais rien.
     def add_scope(scope)
       return scope if params_array.blank?
-      scope.joins(:categories).where(categories: { id: options_selected })
-    end
-
-    def options_selected
-      params_array.map { |slug| Category.find_by(slug: slug) }
+      ids = Problem.unscoped
+                   .joins(:categories)
+                   .where(categories: { taxonomy_id: taxonomy.id, slug: params_array })
+                   .select(:id)
+      scope.where(id: ids)
     end
   end
 end
